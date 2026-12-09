@@ -1,0 +1,31 @@
+{
+  "_help": "Add your own camera rules here, save the file, then press Preview again. Your rules are checked BEFORE the built-in ones. Patterns are regular expressions. camera_rules patterns are matched against lowercase 'make model encoder'; path_rules patterns against the lowercase full path. Examples are in _examples (move an example up to the real key to use it).",
+  "sony_models": {},
+  "camera_rules": [],
+  "filename_rules": [],
+  "path_rules": [],
+  "_examples": {
+    "sony_models": {
+      "ILCE-7M4": "Sony A7 IV"
+    },
+    "camera_rules": [
+      [
+        "samsung|sm-[a-z]\\d",
+        "Samsung Phone"
+      ]
+    ],
+    "filename_rules": [
+      [
+        "^PXL_",
+        "Google Pixel"
+      ]
+    ],
+    "path_rules": [
+      [
+        "DJI",
+        "pocket",
+        "DJI Osmo Pocket"
+      ]
+    ]
+  }
+}

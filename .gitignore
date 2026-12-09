@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+build/
+dist/
+*.spec
+*.zip
+.venv/
+venv/
+.idea/
+.vscode/
+# never commit footage, catalogs or logs
+*.mp4
+*.mov
+*.insv
+*.lrv
+catalog.csv
+undo_log*.jsonl

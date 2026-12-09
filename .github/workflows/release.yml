@@ -1,0 +1,83 @@
+name: Build release
+
+# Push a tag like v1.0.0 and this builds the Windows program and publishes it on the Releases page.
+# You can also run it by hand (Actions tab > Build release > Run workflow) to test the build.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Check the tag matches the version in the code
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $code = (python -c "import organize_videos as o; print(o.__version__)").Trim()
+          if ($tag -ne $code) { throw "Tag v$tag does not match __version__ = $code in organize_videos.py" }
+
+      - name: Build the program
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          python -m PyInstaller --onedir --windowed --clean --noconfirm --name OrganizeVideos organize_videos_gui.py
+
+      - name: Add ExifTool
+        shell: pwsh
+        run: |
+          $ver = (Invoke-WebRequest "https://exiftool.org/ver.txt" -UseBasicParsing).Content.Trim()
+          Write-Host "ExifTool version $ver"
+          $urls = @(
+            "https://sourceforge.net/projects/exiftool/files/exiftool-${ver}_64.zip/download",
+            "https://exiftool.org/exiftool-${ver}_64.zip"
+          )
+          $ok = $false
+          foreach ($u in $urls) {
+            curl.exe -L --fail --retry 3 -o exiftool.zip $u
+            if ($LASTEXITCODE -eq 0 -and (Test-Path exiftool.zip) -and (Get-Item exiftool.zip).Length -gt 1000000) { $ok = $true; break }
+          }
+          if (-not $ok) { throw "Could not download ExifTool" }
+          Expand-Archive exiftool.zip -DestinationPath exiftool_tmp
+          $exe = Get-ChildItem exiftool_tmp -Recurse -Filter "exiftool(-k).exe" | Select-Object -First 1
+          $libs = Get-ChildItem exiftool_tmp -Recurse -Directory -Filter "exiftool_files" | Select-Object -First 1
+          if (-not $exe -or -not $libs) { throw "ExifTool package layout was not what we expected" }
+          Copy-Item $exe.FullName "dist\OrganizeVideos\exiftool.exe"
+          Copy-Item $libs.FullName "dist\OrganizeVideos\exiftool_files" -Recurse
+          & "dist\OrganizeVideos\exiftool.exe" -ver
+
+      - name: Package
+        shell: pwsh
+        run: |
+          Copy-Item packaging\README-FIRST.txt dist\OrganizeVideos\
+          Copy-Item LICENSE dist\OrganizeVideos\LICENSE.txt
+          Copy-Item camera_rules.example.json dist\OrganizeVideos\
+          $name = "OrganizeVideos-${{ github.ref_name }}-windows.zip"
+          if ("${{ github.ref_type }}" -ne "tag") { $name = "OrganizeVideos-test-build-windows.zip" }
+          Compress-Archive -Path dist\OrganizeVideos -DestinationPath $name
+          "ZIP_NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: ${{ env.ZIP_NAME }}
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP_NAME }}
+          generate_release_notes: true
